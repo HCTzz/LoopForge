@@ -106,4 +106,9 @@ services:
     restart: unless-stopped
 volumes:
   mysql-data:
+    name: ${COMPOSE_PROJECT_NAME:-loopforge}_mysql-data
   platform-data:
+    name: ${COMPOSE_PROJECT_NAME:-loopforge}_platform-data
+networks:
+  default:
+    name: ${COMPOSE_PROJECT_NAME:-loopforge}_default
