@@ -20,7 +20,7 @@ services:
   artifact-migration:
     profiles: [platform]
     # Upgrade existing volumes before the platform starts. Fresh schemas are created by the platform.
-    image: mysql:8.4
+    image: docker.m.daocloud.io/library/mysql:8.4
     entrypoint: ["sh", "-ec"]
     command:
       - exec mysql -h mysql -u loopforge loopforge < /migrations/042_run_artifacts_content_mediumtext.sql
