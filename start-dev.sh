@@ -30,20 +30,24 @@ export AGENTFLOW_RUNNER_BINARY="$ROOT/.local/bin/agentflow-runner-{os}-{arch}"
 export AGENTFLOW_GATE_MCP_BINARY="$ROOT/.local/bin/agentflow-gate-mcp-{os}-{arch}"
 export LOOPFORGE_API="http://127.0.0.1:${http_port}"
 
-mkdir -p .local/workspaces
+# hehaifeng 2026-12-02: web 资源会编译进 agentflow；启动前重建主服务，避免使用旧的内嵌前端。
+mkdir -p .local/bin .local/workspaces
+printf '构建 agentflow...\n'
+GOCACHE="${GOCACHE:-/tmp/agentflow-gocache}" go build -o .local/bin/agentflow ./cmd/agentflow
+
 dev_pid_file="$ROOT/.local/dev.pids"
 
 pids=()
-# hehaifeng 2026-12-02: 退出时停止开发子进程并清理 PID 状态文件。
+# hehaifeng 2026-12-02: 退出时复用 stop-dev 清理完整进程树，避免后代进程残留。
 cleanup() {
   trap - EXIT INT TERM
-  if ((${#pids[@]})); then
-    kill "${pids[@]}" 2>/dev/null || true
-    wait "${pids[@]}" 2>/dev/null || true
-  fi
+  bash "$ROOT/stop-dev.sh" >/dev/null 2>&1 || true
   rm -f "$dev_pid_file"
 }
 trap cleanup EXIT INT TERM
+
+# hehaifeng 2026-12-02: 启动前清理 PID 文件丢失或 Ctrl+C 后残留的旧进程。
+bash "$ROOT/stop-dev.sh"
 
 .local/bin/agentflow \
   -addr "${bind_addr}:${http_port}" \
