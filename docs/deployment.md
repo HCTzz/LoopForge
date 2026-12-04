@@ -92,7 +92,7 @@ MIRROR=ghcr.io ./start.sh pull
 MIRROR=ghcr.nju.edu.cn ./start.sh pull
 ```
 
-`./start.sh dev` (or `LOOPFORGE_BUILD_FROM_SOURCE=1 bash scripts/install.sh`) builds this checkout as `loopforge-platform:local` from `compose.dev.yaml`. It saves `COMPOSE_FILE=compose.yaml:compose.dev.yaml` in `.env`, so later runs and plain `docker compose` commands keep using the source build until `./start.sh release`. Source builds reuse npm, Go module and Go compiler caches.
+`./start.sh dev` (or `LOOPFORGE_BUILD_FROM_SOURCE=1 bash scripts/install.sh`) builds this checkout from `compose.dev.yaml`. The full source-build image reference is defined only by the `LOOPFORGE_IMAGE` build argument in `Dockerfile` (currently `192.168.18.118/chanpin/loopforge-platform:local`); the installer reads that value and passes it to Compose. `./start.sh build` builds and tags the same image without starting containers. It saves `COMPOSE_FILE=compose.yaml:compose.dev.yaml` in `.env`, so later `./start.sh` commands keep using the source build until `./start.sh release`. Source builds reuse npm, Go module and Go compiler caches.
 
 ### Offline installation and private registries
 

@@ -15,6 +15,7 @@
 #   ./start.sh migrate-sandboxes
 #                         apply migration 041 while the platform is stopped
 #   ./start.sh dev        build this checkout (compose.dev.yaml) and start it
+#   ./start.sh build      build the image named in Dockerfile without starting
 #   ./start.sh release    switch a source-built installation back to GHCR
 #   ./start.sh export-images <archive.tar>
 #                         save the release images for the current architecture
@@ -28,11 +29,19 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 source scripts/docker-access.sh
+source scripts/docker-image.sh
 source scripts/ghcr-mirror.sh
 source scripts/offline-images.sh
 
 compose() {
+  local compose_file
   [[ -f .env ]] || docker_access_fail 'Not installed yet. Run ./start.sh first.'
+  compose_file="${COMPOSE_FILE:-$(sed -n 's/^COMPOSE_FILE=//p' .env | tail -n 1)}"
+  if [[ "$compose_file" == *compose.dev.yaml* ]]; then
+    LOOPFORGE_IMAGE="$(dockerfile_image)" \
+      || docker_access_fail 'Dockerfile must define one valid ARG LOOPFORGE_IMAGE=<registry>/<path>:<tag>.'
+    export LOOPFORGE_IMAGE
+  fi
   select_docker_access || docker_access_fail 'Docker is not running, or this user cannot access it.'
   docker_access compose --profile platform "$@"
 }
@@ -159,14 +168,10 @@ PY
   stop) compose stop "$@" ;;
   down) compose down --remove-orphans ;;
   restart) compose restart platform ;;
-  build)
-    echo 'The default start uses the published GHCR image (no local build).' >&2
-    echo 'For a source build: ./start.sh dev' >&2
-    exit 1
-    ;;
+  build) bash scripts/build-image.sh "$@" ;;
   *)
     echo "unknown: $cmd" >&2
-    echo 'usage: ./start.sh [-d|logs|stop|down|restart|pull|migrate-sandboxes|dev|release|export-images|load-images]' >&2
+    echo 'usage: ./start.sh [-d|logs|stop|down|restart|pull|migrate-sandboxes|dev|build|release|export-images|load-images]' >&2
     exit 1
     ;;
 esac

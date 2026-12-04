@@ -34,9 +34,11 @@ class InstallerTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         (self.root / 'scripts').mkdir()
         (self.root / 'migrations/seed').mkdir(parents=True)
-        for name in ('install.sh', 'configure.sh', 'docker-access.sh', 'ghcr-mirror.sh', 'offline-images.sh', 'install-address.py', 'install-compose.py', 'install-observability-schema.sh', 'install-schema-extensions.sh'):
+        for name in ('install.sh', 'configure.sh', 'docker-access.sh', 'docker-image.sh', 'ghcr-mirror.sh', 'offline-images.sh', 'install-address.py', 'install-compose.py', 'install-observability-schema.sh', 'install-schema-extensions.sh'):
             shutil.copyfile(ROOT / 'scripts' / name, self.root / 'scripts' / name)
+        shutil.copyfile(ROOT / 'scripts/build-image.sh', self.root / 'scripts/build-image.sh')
         shutil.copyfile(ROOT / 'start.sh', self.root / 'start.sh')
+        shutil.copyfile(ROOT / 'Dockerfile', self.root / 'Dockerfile')
         for name in (
             '001_run_obs_generated_columns.sql',
             '033_generic_sop_mr_node.sql',
@@ -87,6 +89,7 @@ if [[ "$*" == *'ps --all --status running --status restarting --status paused --
   exit 0
 fi
 if [[ "$*" == *'ps --status running'* ]]; then echo platform; fi
+if [[ "$*" == *'build platform'* ]]; then printf 'image-name=%s\\n' "${LOOPFORGE_IMAGE:-}" >> "$MOCK_LOG"; fi
 if [[ "${MOCK_EXPIRE_AFTER_BUILD:-0}" == 1 && "$*" == *'build platform'* ]]; then touch "$MOCK_SUDO_EXPIRED_FILE"; fi
 if [[ "$*" == *'exec -T mysql'* ]]; then
   if [[ "$*" == *'count(*) from users'* ]]; then echo 0; exit 0; fi
@@ -889,6 +892,20 @@ esac
         self.assert_success(self.install())
         self.assertIn('build platform', (self.root / 'docker.log').read_text())
 
+    def test_source_build_uses_dockerfile_image_name(self):
+        self.use_compose_file()
+        dockerfile = self.root / 'Dockerfile'
+        dockerfile.write_text(dockerfile.read_text().replace(
+            'ARG LOOPFORGE_IMAGE=192.168.18.118/chanpin/loopforge-platform:local',
+            'ARG LOOPFORGE_IMAGE=registry.example.test/team/loopforge:dev',
+            1,
+        ))
+        self.assert_success(self.install(LOOPFORGE_BUILD_FROM_SOURCE='1'))
+        self.assertIn(
+            'image-name=registry.example.test/team/loopforge:dev',
+            (self.root / 'docker.log').read_text(),
+        )
+
     def test_start_switches_source_build_back_to_release(self):
         self.assert_success(self.install(LOOPFORGE_BUILD_FROM_SOURCE='1'))
         (self.root / 'docker.log').unlink()
@@ -899,10 +916,13 @@ esac
         self.assertIn('pull --policy missing platform mysql', log)
         self.assertNotIn('build platform', log)
 
-    def test_start_refuses_local_build(self):
+    def test_start_builds_the_dockerfile_image_without_starting(self):
         result = subprocess.run([self.shell(), 'start.sh', 'build'], cwd=self.root, env=self.environ, text=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=15)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn('./start.sh dev', result.stderr)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('Built image: 192.168.18.118/chanpin/loopforge-platform:local', result.stdout)
+        log = (self.root / 'docker.log').read_text()
+        self.assertIn('build --build-arg LOOPFORGE_IMAGE=192.168.18.118/chanpin/loopforge-platform:local -t 192.168.18.118/chanpin/loopforge-platform:local .', log)
+        self.assertNotIn(' up ', log)
 
     def test_prebuilt_image_skips_build(self):
         self.assert_success(self.install(LOOPFORGE_IMAGE='registry.example.test/loopforge:tested'))

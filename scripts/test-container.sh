@@ -3,6 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT_DIR="$PWD"
+source scripts/docker-image.sh
+LOOPFORGE_IMAGE="$(dockerfile_image)" \
+  || { echo 'Dockerfile must define one valid ARG LOOPFORGE_IMAGE=<registry>/<path>:<tag>.' >&2; exit 1; }
+export LOOPFORGE_IMAGE
 mkdir -p .local
 TASK_DIR="$(mktemp -d "$ROOT_DIR/.local/container-e2e.XXXXXX")"
 TASK_PROJECT="loopforge-e2e-$(date +%s)-$$"
