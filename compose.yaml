@@ -9,7 +9,7 @@ services:
       MYSQL_ROOT_PASSWORD: ${LOOPFORGE_DB_ROOT_PASSWORD:?Run scripts/configure.sh first}
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
     ports:
-      - "127.0.0.1:${LOOPFORGE_MYSQL_PORT:-33315}:3306"
+      - "0.0.0.0:${LOOPFORGE_MYSQL_PORT:-33315}:3306"
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck:

@@ -1,14 +1,16 @@
 # Source build of this checkout, layered on compose.yaml:
-#   ./start.sh dev     or   docker compose -f compose.yaml -f compose.dev.yaml --profile platform up --build
-# The fixed local tag keeps source builds from overwriting the pinned GHCR image.
+#   ./start.sh dev
+# ./start.sh dev reads the full image reference from Dockerfile. Compose fails
+# fast instead of keeping a second copy that can drift.
 services:
   platform:
-    image: loopforge-platform:local
+    image: ${LOOPFORGE_IMAGE:?Run ./start.sh dev so Dockerfile supplies LOOPFORGE_IMAGE}
     build:
       context: .
       args:
+        LOOPFORGE_IMAGE: ${LOOPFORGE_IMAGE:?Run ./start.sh dev so Dockerfile supplies LOOPFORGE_IMAGE}
         LOOPFORGE_BUILD_JOBS: ${LOOPFORGE_BUILD_JOBS:-}
         LOOPFORGE_COMMIT: ${LOOPFORGE_COMMIT:-}
         CODEBUDDY_PACKAGE: ${CODEBUDDY_PACKAGE-@tencent-ai/codebuddy-code@2.167.0}
     environment:
-      AGENTFLOW_ISOLATED_IMAGE: loopforge-platform:local
+      AGENTFLOW_ISOLATED_IMAGE: ${LOOPFORGE_IMAGE:?Run ./start.sh dev so Dockerfile supplies LOOPFORGE_IMAGE}

@@ -194,6 +194,47 @@ test('runner cards expose runtime controls and persist limits, defaults, and aut
   assert.ok(app.router.calls.some(c => c.method === 'DELETE' && c.path === '/api/runners/runner-local'));
 });
 
+test('runner bind command copies over plain HTTP and when the Clipboard API rejects', async (t) => {
+  const app = await loadApp();
+  t.after(app.close);
+  const execCalls = [];
+  app.document.execCommand = (command) => {
+    const active = app.document.activeElement;
+    execCalls.push({ command, value: active?.value, selected: active?.value?.slice(active.selectionStart, active.selectionEnd) });
+    return command === 'copy';
+  };
+  Object.defineProperty(app.window, 'isSecureContext', { configurable: true, value: false });
+  Object.defineProperty(app.window.navigator, 'clipboard', { configurable: true, value: undefined });
+  app.evaluate(`
+    state.currentUser={id:1,loginName:'owner'};
+    state.runnerBindCode={code:'BIND123',expiresAt:'2099-01-01T00:00:00Z'};
+    renderRunnersView();
+  `);
+  const copy = app.document.querySelector('#copyBindCommand');
+  const command = app.document.querySelector('#bindCliCommand').textContent;
+  assert.match(command, /BIND123/);
+
+  copy.click();
+  await settle(3);
+  assert.deepEqual(execCalls, [{ command: 'copy', value: command, selected: command }]);
+  assert.equal(app.document.querySelector('.runner-command-box textarea'), null);
+  assert.equal(app.document.activeElement, copy);
+  assert.match(app.document.querySelector('.toast-item-msg')?.textContent || '', /已复制/);
+
+  Object.defineProperty(app.window, 'isSecureContext', { configurable: true, value: true });
+  Object.defineProperty(app.window.navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async () => { throw new Error('Clipboard denied'); } },
+  });
+  app.evaluate(`const field=document.querySelector('#bindWorkspaceRoot');field.value='/srv/loopforge';field.dispatchEvent(new Event('input'))`);
+  const fallbackCommand = app.document.querySelector('#bindCliCommand').textContent;
+  assert.match(fallbackCommand, /--workspace '\/srv\/loopforge'/);
+  copy.click();
+  await settle(3);
+  assert.equal(execCalls.length, 2);
+  assert.equal(execCalls[1].value, fallbackCommand);
+});
+
 test('a runner owner can edit the root for new workspaces', async (t) => {
   const app = await loadApp();
   t.after(app.close);

@@ -28,6 +28,8 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 COPY --from=chatbot /src/web/native-chat/ web/native-chat/
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build GOOS=${TARGETOS} GOARCH=${TARGETARCH} bash scripts/build-binaries.sh --platform /out
 FROM node:22-bookworm
+# hehaifeng 2026-12-04: 源码构建最终镜像名的配置源；本地启动脚本读取该值并传给 Compose。
+ARG LOOPFORGE_IMAGE=192.168.18.118/chanpin/loopforge-platform:local
 ARG CODEBUDDY_PACKAGE=@tencent-ai/codebuddy-code@2.167.0
 RUN --mount=type=cache,target=/root/.npm apt-get update && apt-get install -y --no-install-recommends ca-certificates gh git openssh-client bash curl python3 ripgrep \
  && rm -rf /var/lib/apt/lists/* \
@@ -75,5 +77,6 @@ RUN --mount=type=bind,source=.,target=/ctx,ro \
 # The Compose upgrade checks the target image for support for migration 041.
 LABEL io.loopforge.sandbox-catalog="inline"
 LABEL io.loopforge.browser-image=${LOOPFORGE_BROWSER_RELEASE_IMAGE}
+LABEL io.loopforge.image="${LOOPFORGE_IMAGE}"
 EXPOSE 8080
 ENTRYPOINT ["/app/bin/agentflow"]

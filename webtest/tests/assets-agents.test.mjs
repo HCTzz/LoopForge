@@ -233,6 +233,46 @@ test('agent catalog search, presets, validation, persistence, clone, and delete 
   assert.equal(app.evaluate(`state.data.agents.some(a=>a.id==='agent-copy')`), false);
 });
 
+test('generic template blueprints do not pin shadowed project roles after copied LOOP deletion', async (t) => {
+  const app = await loadApp();
+  t.after(app.close);
+  app.evaluate(`
+    state.projectFilter='project-1';
+    state.agentScope='project';
+    state.data.agents=[{id:'loopforge-mr',name:'发起 MR',projectId:'project-1',shared:false,version:1,description:'',rules:[],skills:[],mcpServers:[]}];
+    state.data.workflows=[
+      {id:'generic-backend-delivery',name:'通用后端交付 LOOP',generic:true,nodes:[{id:'mr',type:'agent',agentId:'loopforge-mr'}]},
+      {id:'other-project-flow',name:'Other project copy',projectId:'other-project',nodes:[{id:'mr',type:'agent',agentId:'loopforge-mr'}]}
+    ];
+    switchView('agents');
+    renderAgents();
+  `);
+  assert.equal(app.evaluate(`state.agentUsage.get('loopforge-mr')||0`), 0, 'template and other-project references do not own the project role');
+  let more = app.document.querySelector('[data-agent-more="loopforge-mr"]');
+  more.click();
+  let remove = app.document.querySelector('#agentRowMenu [data-agent-act="delete"]');
+  assert.equal(remove.disabled, false);
+
+  app.evaluate(`
+    state.data.workflows.push({id:'project-copy',name:'后端交付副本',projectId:'project-1',nodes:[{id:'mr',type:'agent',agentId:'loopforge-mr'}]});
+    renderAgents();
+  `);
+  assert.equal(app.evaluate(`state.agentUsage.get('loopforge-mr')`), 1);
+  more = app.document.querySelector('[data-agent-more="loopforge-mr"]');
+  more.click();
+  remove = app.document.querySelector('#agentRowMenu [data-agent-act="delete"]');
+  assert.equal(remove.disabled, true, 'the real project copy still protects its bound role');
+
+  app.evaluate(`
+    state.data.workflows=state.data.workflows.filter(w=>w.id!=='project-copy');
+    renderAgents();
+  `);
+  more = app.document.querySelector('[data-agent-more="loopforge-mr"]');
+  more.click();
+  remove = app.document.querySelector('#agentRowMenu [data-agent-act="delete"]');
+  assert.equal(remove.disabled, false, 'deleting the copied LOOP unlocks the project role');
+});
+
 test('role editor refreshes configured CLIs and preserves an unavailable saved executor', async (t) => {
   const app = await loadApp();
   t.after(app.close);

@@ -92,7 +92,36 @@ MIRROR=ghcr.io ./start.sh pull
 MIRROR=ghcr.nju.edu.cn ./start.sh pull
 ```
 
-`./start.sh dev` (or `LOOPFORGE_BUILD_FROM_SOURCE=1 bash scripts/install.sh`) builds this checkout as `loopforge-platform:local` from `compose.dev.yaml`. It saves `COMPOSE_FILE=compose.yaml:compose.dev.yaml` in `.env`, so later runs and plain `docker compose` commands keep using the source build until `./start.sh release`. Source builds reuse npm, Go module and Go compiler caches.
+`./start.sh dev` (or `LOOPFORGE_BUILD_FROM_SOURCE=1 bash scripts/install.sh`) builds this checkout from `compose.dev.yaml`. The full source-build image reference is defined only by the `LOOPFORGE_IMAGE` build argument in `Dockerfile` (currently `192.168.18.118/chanpin/loopforge-platform:local`); the installer reads that value and passes it to Compose. `./start.sh build` builds and tags the same image without starting containers. It saves `COMPOSE_FILE=compose.yaml:compose.dev.yaml` in `.env`, so later `./start.sh` commands keep using the source build until `./start.sh release`. Source builds reuse npm, Go module and Go compiler caches.
+
+### Offline installation and private registries
+
+Check out the same platform release on a connected machine and the target. Use Docker daemons of the same CPU architecture. On the connected machine, create a portable archive with the platform image, MySQL image and the release browser sidecar where available.
+
+```bash
+./start.sh export-images loopforge-images.tar
+```
+
+Transfer the archive and the release source checkout, including Compose, install scripts and migrations. On the target, provision Docker, Compose and Python 3 first. Then load the archive and start the platform.
+
+```bash
+./start.sh load-images loopforge-images.tar
+LOOPFORGE_OFFLINE=1 ./start.sh
+```
+
+The target creates its own credentials and database. To upgrade, repeat the export and load for the desired release, update the target checkout and any image overrides, apply the release's required manual SQL migrations, and run `./start.sh pull`. Setting `LOOPFORGE_OFFLINE=1` is saved in `.env`. Both installation and upgrade verify the required images before starting the stack and skip registry pulls in this mode. Set it to `0` to resume online operation.
+
+For a private registry, mirror the matching platform, MySQL and browser images and set their tagged references in `.env` using `LOOPFORGE_IMAGE`, `LOOPFORGE_MYSQL_IMAGE`, and `AGENTFLOW_BROWSER_IMAGE`. Older platform releases without a published browser image need a separately built sidecar, or `AGENTFLOW_BROWSER=off`. Prepare images and packages for optional CLIs, custom Dockerfiles and stdio MCPs in advance. In private deployments, use models, repositories and MCP services that the selected execution machine can reach.
+
+### Reusing checkout and image preparation
+
+The Docker sandbox reuses images for identical Dockerfiles and build-context files. Host-side Git preparation for new runs uses a private repository cache where available. Each checkout authenticates to its remote and is independent of the cache after preparation. Repository settings can select a preferred sandbox for LOOPs configured to choose a sandbox automatically. All repositories in one run share that run’s sandbox.
+
+Set `AGENTFLOW_WORKSPACE_IDLE_TIMEOUT` to a Go duration such as `4h` when eligible workspaces should stay available longer between runs. The default is `1h`. Keep this setting consistent across API and worker instances. Checkpoint restores still recreate dependencies excluded from the checkpoint archive.
+
+Enable **Keep dependency download cache** on a platform-hosted Docker sandbox profile to let the same run reuse package downloads when its workspace is restored on the same host. The cache belongs to that workspace, sandbox profile and Docker image. npm, pnpm, Yarn Berry, pip and Go can use it through their cache settings. Yarn Berry uses the mount for its global cache or download mirror and honors the project's local cache settings, including committed zero-install cache files. Environment setup runs again when Docker recreates the sandbox and can reinstall dependencies from the cached downloads. Caches live beside the workspaces and final cleanup removes them. Abandoned caches become eligible for removal after seven days. Runner-hosted tasks, remote Docker daemons, privileged, read-only and offline sandboxes, and containers with a configured storage limit use normal package downloads.
+
+### Access and release publishing
 
 ### Offline installation and private registries
 

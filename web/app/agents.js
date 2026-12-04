@@ -6,7 +6,16 @@ function renderAgentsLegacy(){
 function renderAgents(){
   const list=$('#agentList');if(!list)return;renderCatalogScopes();
   const query=($('#agentSearch')?.value||'').trim().toLowerCase(),agents=scopedAgents().filter(a=>!query||`${a.name} ${a.id} ${a.description} ${(a.rules||[]).join(' ')} ${(a.skills||[]).join(' ')}`.toLowerCase().includes(query));
-  const used=new Map();(state.data.workflows||[]).forEach(w=>(w.nodes||[]).forEach(n=>{if(n.agentId)used.set(n.agentId,(used.get(n.agentId)||0)+1)}));
+  // 2026-12-02 hehaifeng: 通用模板与项目角色的同名 ID 在运行时会按作用域消歧；
+  // 引用统计遵循同一规则，避免删除复制 LOOP 后按钮仍被模板节点锁死。
+  const templateAgentIDs=new Set();(state.data.workflows||[]).filter(catalogGeneric).forEach(w=>(w.nodes||[]).forEach(n=>{if(n.agentId)templateAgentIDs.add(n.agentId)}));
+  const agentsByID=new Map((state.data.agents||[]).map(a=>[a.id,a])),used=new Map();
+  (state.data.workflows||[]).forEach(w=>(w.nodes||[]).forEach(n=>{
+    if(!n.agentId)return;
+    const owner=agentsByID.get(n.agentId),workflowProject=w.projectId||'';
+    if(owner&&owner.projectId&&!owner.shared&&workflowProject!==owner.projectId&&templateAgentIDs.has(owner.id))return;
+    used.set(n.agentId,(used.get(n.agentId)||0)+1)
+  }));
   $('#agentCatalogStats').innerHTML=`<span><b>${agents.length}</b> 个${state.agentScope==='shared'?'共享':'项目'}角色</span><span><b>${agents.reduce((n,a)=>n+(a.skills?.length||0),0)}</b> 项技能绑定</span><span><b>${agents.reduce((n,a)=>n+(a.mcpServers?.length||0),0)}</b> 个 MCP 连接</span>`;
   const sharing=state.agentScope==='shared';
   const empty=sharing?lfT('还没有共享给当前项目的角色。','No roles have been shared with this project.'):lfT('当前项目还没有角色。','This project has no roles yet.');
